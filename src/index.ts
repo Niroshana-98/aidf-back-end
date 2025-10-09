@@ -18,6 +18,13 @@ const app = express();
 
 // ⚠️ IMPORTANT: Webhooks need raw body, so add this BEFORE express.json()
 
+app.post(
+  "/api/payments/webhook",
+  bodyParser.raw({ type: "application/json" }),
+  (req, res, next) => next()
+);
+
+
 // Convert HTTP payloads into JS objects
 app.use(express.json());
 app.use(cors({
