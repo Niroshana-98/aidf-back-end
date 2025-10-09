@@ -114,6 +114,13 @@ const hotelSchema = new mongoose.Schema(
       type: String,
       required: false,
     },
+    totalRooms: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 50,
+      default: 5,
+    },
   },
   { timestamps: true } // adds createdAt, updatedAt
 );

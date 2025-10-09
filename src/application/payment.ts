@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { getAuth } from "@clerk/express";
+import { clerkClient } from "@clerk/express";
 import { stripe } from "../infrastructure/stripe";
 import Booking from "../infrastructure/entities/Booking";
 import Hotel from "../infrastructure/entities/Hotel";
@@ -7,6 +8,7 @@ import NotFoundError from "../domain/errors/not-found-error";
 import ValidationError from "../domain/errors/validation-error";
 import UnauthorizedError from "../domain/errors/unauthorized-error";
 import { CreateCheckoutSessionDTO } from "../domain/dtos/booking";
+import { sendBookingConfirmationEmail } from "../application/emailService";
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
@@ -19,6 +21,22 @@ export const createCheckoutSession = async (
     const { userId } = getAuth(req);
     if (!userId) {
       throw new UnauthorizedError("Unauthorized");
+    }
+
+    // 🔥 GET USER EMAIL FROM CLERK
+    console.log("📧 Fetching user email from Clerk for userId:", userId);
+    let userEmail: string | undefined;
+    let userName: string | undefined;
+
+    try {
+      const user = await clerkClient.users.getUser(userId);
+      userEmail = user.emailAddresses.find((email) => email.id === user.primaryEmailAddressId)?.emailAddress;
+      userName = user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : undefined;
+      console.log("✅ User email fetched:", userEmail);
+      console.log("✅ User name fetched:", userName);
+    } catch (clerkError) {
+      console.error("❌ Failed to fetch user from Clerk:", clerkError);
+      // Continue without email - will use Stripe's collection
     }
 
     const result = CreateCheckoutSessionDTO.safeParse(req.body);
@@ -58,8 +76,8 @@ export const createCheckoutSession = async (
       (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)
     );
 
-    // Create Checkout Session
-    const session = await stripe.checkout.sessions.create({
+    // Create Checkout Session with customer email
+    const sessionConfig: any = {
       ui_mode: "embedded",
       line_items: [
         {
@@ -71,8 +89,21 @@ export const createCheckoutSession = async (
       return_url: `${FRONTEND_URL}/booking/complete?session_id={CHECKOUT_SESSION_ID}`,
       metadata: {
         bookingId: booking._id.toString(),
+        userId: userId,
+        userEmail: userEmail || "", // Store email in metadata as backup
+        userName: userName || "",
       },
-    });
+    };
+
+    // 🔥 ADD CUSTOMER EMAIL IF AVAILABLE
+    if (userEmail) {
+      sessionConfig.customer_email = userEmail;
+      console.log("✅ Adding customer email to Stripe session:", userEmail);
+    } else {
+      console.warn("⚠️ No email available - Stripe will collect it");
+    }
+
+    const session = await stripe.checkout.sessions.create(sessionConfig);
 
     // Store session ID in booking
     await Booking.findByIdAndUpdate(bookingId, {
@@ -168,28 +199,152 @@ export const handleWebhook = async (
 };
 
 async function fulfillCheckout(sessionId: string) {
-  try {
-    const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId, {
-      expand: ["line_items"],
-    });
+  console.log("\n" + "=".repeat(60));
+  console.log("🎯 Starting fulfillCheckout for session:", sessionId);
+  console.log("=".repeat(60));
 
-    const booking = await Booking.findById(checkoutSession.metadata?.bookingId);
+  try {
+    // Step 1: Retrieve checkout session
+    console.log("\n📦 Step 1: Retrieving checkout session...");
+    const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId, {
+      expand: ["line_items", "customer_details"],
+    });
+    console.log("✅ Session retrieved");
+    console.log("   Payment status:", checkoutSession.payment_status);
+    console.log("   Customer email:", checkoutSession.customer_details?.email || "NOT PROVIDED");
+    console.log("   Customer name:", checkoutSession.customer_details?.name || "NOT PROVIDED");
+
+    // Step 2: Get booking
+    console.log("\n📦 Step 2: Retrieving booking...");
+    const bookingId = checkoutSession.metadata?.bookingId;
+    console.log("   Booking ID from metadata:", bookingId);
+
+    if (!bookingId) {
+      throw new Error("No booking ID in session metadata");
+    }
+
+    const booking = await Booking.findById(bookingId).populate("hotelId");
+    
     if (!booking) {
       throw new Error("Booking not found");
     }
 
-    // Idempotent: only update if still PENDING
+    console.log("✅ Booking found");
+    console.log("   Booking ID:", booking._id);
+    console.log("   Current payment status:", booking.paymentStatus);
+    console.log("   User ID:", booking.userId);
+
+    // Step 3: Check if already processed
     if (booking.paymentStatus !== "PENDING") {
-      console.log(`Booking ${booking._id} already processed`);
+      console.log("⏭️  Booking already processed, skipping");
       return;
     }
 
-    if (checkoutSession.payment_status === "paid") {
-      await Booking.findByIdAndUpdate(booking._id, { paymentStatus: "PAID" });
-      console.log(`Booking ${booking._id} marked as PAID`);
+    // Step 4: Verify payment
+    if (checkoutSession.payment_status !== "paid") {
+      console.log("⚠️  Payment not completed, status:", checkoutSession.payment_status);
+      return;
     }
-  } catch (error) {
-    console.error("Error fulfilling checkout:", error);
+
+    // Step 5: Update booking status
+    console.log("\n📦 Step 3: Updating booking status to PAID...");
+    await Booking.findByIdAndUpdate(booking._id, { paymentStatus: "PAID" });
+    console.log("✅ Booking marked as PAID");
+
+    // Step 6: Get email from multiple sources
+    console.log("\n📦 Step 4: Getting customer email...");
+    let customerEmail = checkoutSession.customer_details?.email;
+    let customerName = checkoutSession.customer_details?.name;
+
+    // 🔥 FALLBACK: Get from metadata if Stripe didn't collect it
+    if (!customerEmail && checkoutSession.metadata?.userEmail) {
+      customerEmail = checkoutSession.metadata.userEmail;
+      console.log("📧 Using email from metadata:", customerEmail);
+    }
+
+    // 🔥 FALLBACK: Get from Clerk if still not available
+    if (!customerEmail && checkoutSession.metadata?.userId) {
+      try {
+        const user = await clerkClient.users.getUser(checkoutSession.metadata.userId);
+        customerEmail = user.emailAddresses.find(
+          (email) => email.id === user.primaryEmailAddressId
+        )?.emailAddress;
+        customerName = user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : customerName;
+        console.log("📧 Fetched email from Clerk:", customerEmail);
+      } catch (clerkError) {
+        console.error("❌ Failed to fetch email from Clerk:", clerkError);
+      }
+    }
+
+    // Get hotel data
+    const hotel = booking.hotelId as any;
+    
+    console.log("   Hotel name:", hotel?.name || "NOT FOUND");
+    console.log("   Hotel location:", hotel?.location || "NOT FOUND");
+    console.log("   Final customer email:", customerEmail || "NOT AVAILABLE");
+    console.log("   Final customer name:", customerName || "NOT AVAILABLE");
+
+    // Step 7: Validate required data
+    if (!customerEmail) {
+      console.error("❌ CRITICAL: Customer email is missing from all sources!");
+      console.error("   Checked: Stripe customer_details, metadata, and Clerk");
+      return;
+    }
+
+    if (!hotel) {
+      console.error("❌ CRITICAL: Hotel data is missing!");
+      return;
+    }
+
+    // Step 8: Check Brevo configuration
+    console.log("\n📦 Step 5: Checking email configuration...");
+    console.log("   BREVO_API_KEY exists:", !!process.env.BREVO_API_KEY);
+    console.log("   SENDER_EMAIL:", process.env.SENDER_EMAIL || "NOT SET");
+
+    if (!process.env.BREVO_API_KEY) {
+      console.error("❌ CRITICAL: BREVO_API_KEY is not configured!");
+      return;
+    }
+
+    // Step 9: Send email
+    console.log("\n📦 Step 6: Sending booking confirmation email...");
+    try {
+      await sendBookingConfirmationEmail({
+        userEmail: customerEmail,
+        userName: customerName || "Guest",
+        hotelName: hotel.name,
+        hotelLocation: hotel.location,
+        hotelImage: hotel.image || "",
+        checkIn: new Date(booking.checkIn),
+        checkOut: new Date(booking.checkOut),
+        roomNumber: booking.roomNumber,
+        guests: booking.guest,
+        totalAmount: booking.totalAmount,
+        bookingId: booking._id.toString(),
+      });
+      console.log("✅✅✅ Email sent successfully to:", customerEmail);
+    } catch (emailError: any) {
+      console.error("\n" + "❌".repeat(30));
+      console.error("EMAIL SENDING FAILED:");
+      console.error("   Error message:", emailError.message);
+      console.error("   Error code:", emailError.statusCode || emailError.code);
+      if (emailError.response?.body) {
+        console.error("   Response:", JSON.stringify(emailError.response.body, null, 2));
+      }
+      console.error("❌".repeat(30) + "\n");
+      // Don't throw - booking succeeded
+    }
+
+    console.log("\n" + "=".repeat(60));
+    console.log("✅ fulfillCheckout completed successfully");
+    console.log("=".repeat(60) + "\n");
+
+  } catch (error: any) {
+    console.error("\n" + "=".repeat(60));
+    console.error("❌ ERROR in fulfillCheckout");
+    console.error("=".repeat(60));
+    console.error("Error:", error.message);
+    console.error("Stack:", error.stack);
     throw error;
   }
 }

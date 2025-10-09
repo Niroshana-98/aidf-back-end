@@ -5,7 +5,6 @@ export const CreateBookingDTO = z.object({
   checkIn: z.string().datetime(),
   checkOut: z.string().datetime(),
   guests: z.number().min(1).max(10),
-  roomNumber: z.number().min(1),
 });
 
 export const CreateCheckoutSessionDTO = z.object({

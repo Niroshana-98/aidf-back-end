@@ -7,6 +7,43 @@ import ValidationError from "../domain/errors/validation-error";
 import UnauthorizedError from "../domain/errors/unauthorized-error";
 import { CreateBookingDTO } from "../domain/dtos/booking";
 
+// Helper function to find available room
+async function findAvailableRoom(
+  hotelId: string,
+  totalRooms: number,
+  checkIn: Date,
+  checkOut: Date
+): Promise<number> {
+  // Get all PAID bookings for this hotel with overlapping dates
+  const overlappingBookings = await Booking.find({
+    hotelId,
+    paymentStatus: "PAID", // Only consider confirmed bookings
+    $or: [
+      // Check if dates overlap
+      { checkIn: { $lte: checkOut }, checkOut: { $gte: checkIn } }
+    ]
+  });
+
+  // Extract booked room numbers
+  const bookedRooms = overlappingBookings.map(b => b.roomNumber);
+  
+  // Generate room numbers based on totalRooms (101, 102, 103, etc.)
+  const startRoomNumber = 101;
+  const endRoomNumber = 100 + totalRooms;
+  
+  // Find first available room
+  for (let room = startRoomNumber; room <= endRoomNumber; room++) {
+    if (!bookedRooms.includes(room)) {
+      return room;
+    }
+  }
+  
+  // If all rooms are booked
+  throw new ValidationError(
+    `All ${totalRooms} rooms are fully booked for these dates. Please try different dates.`
+  );
+}
+
 export const createBooking = async (
   req: Request,
   res: Response,
@@ -23,7 +60,7 @@ export const createBooking = async (
       throw new ValidationError(`${result.error.message}`);
     }
 
-    const { hotelId, checkIn, checkOut, guests, roomNumber } = result.data;
+    const { hotelId, checkIn, checkOut, guests } = result.data;
 
     // Verify hotel exists
     const hotel = await Hotel.findById(hotelId);
@@ -39,17 +76,32 @@ export const createBooking = async (
       throw new ValidationError("Check-out date must be after check-in date");
     }
 
-    if (checkInDate < new Date()) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (checkInDate < today) {
       throw new ValidationError("Check-in date cannot be in the past");
     }
+
+    // Validate guests
+    if (guests > hotel.maxGuests) {
+      throw new ValidationError(
+        `Maximum ${hotel.maxGuests} guests allowed for this hotel`
+      );
+    }
+
+    // Find available room
+    const roomNumber = await findAvailableRoom(
+      hotelId,
+      hotel.totalRooms,
+      checkInDate,
+      checkOutDate
+    );
 
     // Calculate total amount
     const nights = Math.ceil(
       (checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)
     );
-    const subtotal = hotel.price * nights;
-    const serviceFee = Math.round(subtotal * 0.1);
-    const totalAmount = subtotal + serviceFee;
+    const totalAmount = hotel.price * nights;
 
     // Create booking with PENDING status
     const booking = await Booking.create({
@@ -110,8 +162,54 @@ export const getUserBookings = async (
       throw new UnauthorizedError("Unauthorized");
     }
 
-    const bookings = await Booking.find({ userId }).populate("hotelId").sort({ createdAt: -1 });
+    const bookings = await Booking.find({ userId })
+      .populate("hotelId")
+      .sort({ createdAt: -1 });
     res.status(200).json(bookings);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// New endpoint: Check room availability
+export const checkRoomAvailability = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const { hotelId, checkIn, checkOut } = req.query;
+
+    if (!hotelId || !checkIn || !checkOut) {
+      throw new ValidationError("hotelId, checkIn, and checkOut are required");
+    }
+
+    const hotel = await Hotel.findById(hotelId as string);
+    if (!hotel) {
+      throw new NotFoundError("Hotel not found");
+    }
+
+    const checkInDate = new Date(checkIn as string);
+    const checkOutDate = new Date(checkOut as string);
+
+    // Get overlapping bookings
+    const overlappingBookings = await Booking.find({
+      hotelId,
+      paymentStatus: "PAID",
+      $or: [
+        { checkIn: { $lte: checkOutDate }, checkOut: { $gte: checkInDate } }
+      ]
+    });
+
+    const bookedRooms = overlappingBookings.map(b => b.roomNumber);
+    const availableRooms = hotel.totalRooms - bookedRooms.length;
+
+    res.status(200).json({
+      totalRooms: hotel.totalRooms,
+      bookedRooms: bookedRooms.length,
+      availableRooms,
+      isAvailable: availableRooms > 0,
+    });
   } catch (error) {
     next(error);
   }

@@ -3,6 +3,7 @@ import {
   createBooking,
   getBookingById,
   getUserBookings,
+  checkRoomAvailability,
 } from "../application/booking";
 import isAuthenticated from "./middleware/authentication-middleware";
 
@@ -12,6 +13,10 @@ bookingRouter
   .route("/")
   .post(isAuthenticated, createBooking)
   .get(isAuthenticated, getUserBookings);
+
+bookingRouter
+  .route("/availability")
+  .get(checkRoomAvailability);
 
 bookingRouter
   .route("/:id")

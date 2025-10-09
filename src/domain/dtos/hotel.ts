@@ -19,6 +19,7 @@ export const CreateHotelDTO = z.object({
   amenities: z.array(z.string()).optional().default([]),
   phoneNumber: z.string().min(10),
   email: z.string().email(),
+  totalRooms: z.number().min(1).max(50).optional().default(5),
 });
 
 export const SearchHotelDTO = z.object({

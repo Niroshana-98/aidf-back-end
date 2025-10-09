@@ -5,6 +5,7 @@ import cors from "cors";
 import bodyParser from "body-parser";
 import { clerkMiddleware } from "@clerk/express";
 
+import clerkRouter from "./api/clerk";
 import hotelsRouter from "./api/hotel";
 import connectDB from "./infrastructure/db";
 import reviewRouter from "./api/review";
@@ -20,11 +21,14 @@ const app = express();
 // Convert HTTP payloads into JS objects
 app.use(express.json());
 app.use(cors({
-  origin: "http://localhost:5173", // your frontend
+  origin: process.env.FRONTEND_URL, // your frontend
   credentials: true,
 }));
+
+
 app.use(clerkMiddleware());
 
+app.use("/api/clerk", clerkRouter);
 app.use("/api/hotels", hotelsRouter);
 app.use("/api/reviews", reviewRouter);
 app.use("/api/locations", locationsRouter);
