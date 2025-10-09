@@ -1,0 +1,1 @@
+{"version":3,"file":"clerk.js","sourceRoot":"","sources":["../../src/api/clerk.ts"],"names":[],"mappings":";;;;;AAAA,sDAA8B;AAC9B,gDAAwD;AACxD,uGAAqE;AACrE,qGAA4D;AAE5D,MAAM,WAAW,GAAG,iBAAO,CAAC,MAAM,EAAE,CAAC;AAErC,iCAAiC;AACjC,WAAW,CAAC,GAAG,CAAC,QAAQ,EAAE,mCAAe,EAAE,kCAAO,EAAE,wBAAgB,CAAC,CAAC;AAEtE,kBAAe,WAAW,CAAC"}
