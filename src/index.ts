@@ -2,7 +2,7 @@ import "dotenv/config";
 
 import express from "express";
 import cors from "cors";
-import bodyParser from "body-parser";
+//import bodyParser from "body-parser";
 import { clerkMiddleware } from "@clerk/express";
 
 import clerkRouter from "./api/clerk";
@@ -12,6 +12,7 @@ import reviewRouter from "./api/review";
 import locationsRouter from "./api/location";
 import bookingRouter from "./api/booking";
 import paymentRouter from "./api/payment";
+import { handleWebhook } from "./application/payment";
 import globalErrorHandlingMiddleware from "./api/middleware/global-error-handling-middleware";
 
 const app = express();
@@ -20,8 +21,8 @@ const app = express();
 
 app.post(
   "/api/payments/webhook",
-  bodyParser.raw({ type: "application/json" }),
-  (req, res, next) => next()
+  express.raw({ type: "application/json" }),
+  handleWebhook
 );
 
 

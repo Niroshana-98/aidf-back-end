@@ -13,7 +13,7 @@ const validation_error_1 = __importDefault(require("../domain/errors/validation-
 const unauthorized_error_1 = __importDefault(require("../domain/errors/unauthorized-error"));
 const booking_1 = require("../domain/dtos/booking");
 const emailService_1 = require("../application/emailService");
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+const FRONTEND_URL = process.env.FRONTEND_URL;
 const createCheckoutSession = async (req, res, next) => {
     try {
         const { userId } = (0, express_1.getAuth)(req);

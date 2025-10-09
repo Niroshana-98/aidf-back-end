@@ -10,7 +10,7 @@ import UnauthorizedError from "../domain/errors/unauthorized-error";
 import { CreateCheckoutSessionDTO } from "../domain/dtos/booking";
 import { sendBookingConfirmationEmail } from "../application/emailService";
 
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+const FRONTEND_URL = process.env.FRONTEND_URL;
 
 export const createCheckoutSession = async (
   req: Request,
