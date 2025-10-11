@@ -3,6 +3,12 @@ import connectDB from "./infrastructure/db";
 import Hotel from "./infrastructure/entities/Hotel";
 import Location from "./infrastructure/entities/Location";
 import { generateEmbedding } from "./application/utils/embeddings";
+import Stripe from "stripe";
+
+// Initialize Stripe
+export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string, {
+  apiVersion: "2025-09-30.clover",
+});
 
 // Image URLs
 const IMAGES = [
@@ -60,6 +66,42 @@ const getRandomMaxGuests = (): number => {
 // Helper function to get random beds (1-3)
 const getRandomBeds = (): number => {
   return Math.floor(Math.random() * 3) + 1;
+};
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Helper function to create Stripe product and price
+const createStripePrice = async (hotelName: string, price: number, hotelId: string) => {
+  try {
+    // Create a product
+    const product = await stripe.products.create({
+      name: hotelName,
+      description: `Hotel booking for ${hotelName}`,
+      metadata: {
+        hotelId: hotelId,
+      },
+    });
+
+    await delay(500);
+
+    // Create a price for the product (price is per night)
+    const stripePrice = await stripe.prices.create({
+      product: product.id,
+      unit_amount: Math.round(price * 100), // Convert to cents
+      currency: "usd",
+      metadata: {
+        hotelId: hotelId,
+      },
+    });
+
+    console.log(`✓ Created Stripe price for ${hotelName}: ${stripePrice.id}`);
+    return stripePrice.id;
+  } catch (error) {
+    console.error(`✗ Failed to create Stripe price for ${hotelName}:`, error);
+    throw error;
+  }
 };
 
 // Hotels data with complete information
@@ -807,18 +849,18 @@ const seedDatabase = async () => {
     await Hotel.deleteMany({});
     await Location.deleteMany({});
 
-    console.log("Cleared existing data");
+    console.log("✓ Cleared existing data");
 
     // Insert locations
     const createdLocations = await Location.insertMany(locations);
-    console.log(`Created ${createdLocations.length} locations`);
+    console.log(`✓ Created ${createdLocations.length} locations`);
 
-    // Process hotels with embeddings
-    console.log("Generating embeddings for hotels...");
+    // Process hotels with embeddings and Stripe prices
+    console.log("\n📝 Generating embeddings and Stripe prices for hotels...\n");
     
     const hotelsWithFullData = await Promise.all(
       hotelsData.map(async (hotel, index) => {
-        console.log(`Processing hotel ${index + 1}/${hotelsData.length}: ${hotel.name}`);
+        console.log(`[${index + 1}/${hotelsData.length}] Processing: ${hotel.name}`);
         
         // Generate embedding
         const embedding = await generateEmbedding(
@@ -843,6 +885,16 @@ const seedDatabase = async () => {
         // Get random beds (1-3)
         const beds = getRandomBeds();
 
+        // Create a temporary hotel ID for Stripe metadata
+        const tempHotelId = `hotel_${index}_${Date.now()}`;
+
+        // Create Stripe price
+        const stripePriceId = await createStripePrice(
+          hotel.name,
+          hotel.price,
+          tempHotelId
+        );
+
         return {
           ...hotel,
           image,
@@ -852,25 +904,27 @@ const seedDatabase = async () => {
           maxGuests,
           beds,
           embedding,
+          stripePriceId,
         };
       })
     );
 
     // Insert hotels
     const createdHotels = await Hotel.insertMany(hotelsWithFullData);
-    console.log(`Created ${createdHotels.length} hotels`);
-    console.log("Database seeded successfully!");
+    console.log(`\n✓ Created ${createdHotels.length} hotels with Stripe integration`);
+    console.log("✓ Database seeded successfully!");
 
     // Display summary
     console.log("\n=== SEED SUMMARY ===");
     console.log(`Locations: ${createdLocations.length}`);
     console.log(`Hotels: ${createdHotels.length}`);
-    console.log("\nSample Hotel Data:");
+    console.log(`Stripe Prices Created: ${createdHotels.length}`);
+    console.log("\n=== Sample Hotel Data ===");
     console.log(JSON.stringify(createdHotels[0], null, 2));
 
     process.exit(0);
   } catch (error) {
-    console.error("Error seeding database:", error);
+    console.error("❌ Error seeding database:", error);
     process.exit(1);
   }
 };
