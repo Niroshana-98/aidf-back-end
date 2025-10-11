@@ -5,9 +5,14 @@ import {
   getUserBookings,
   checkRoomAvailability,
 } from "../application/booking";
+import { getAllBookings } from "../application/admin";
 import isAuthenticated from "./middleware/authentication-middleware";
 
 const bookingRouter = express.Router();
+
+bookingRouter
+  .route("/all")
+  .get(isAuthenticated, getAllBookings);
 
 bookingRouter
   .route("/")

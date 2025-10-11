@@ -13,6 +13,7 @@ import locationsRouter from "./api/location";
 import bookingRouter from "./api/booking";
 import paymentRouter from "./api/payment";
 import { handleWebhook } from "./application/payment";
+import adminRouter from "./api/admin";
 import globalErrorHandlingMiddleware from "./api/middleware/global-error-handling-middleware";
 
 const app = express();
@@ -42,6 +43,7 @@ app.use("/api/reviews", reviewRouter);
 app.use("/api/locations", locationsRouter);
 app.use("/api/bookings", bookingRouter);
 app.use("/api/payments", paymentRouter);
+app.use("/api/admin", adminRouter);
 
 app.use(globalErrorHandlingMiddleware);
 

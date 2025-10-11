@@ -162,11 +162,7 @@ export const retrieveSessionStatus = async (
   }
 };
 
-export const handleWebhook = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const handleWebhook = async (req: Request, res: Response) => {
   const sig = req.headers["stripe-signature"];
   const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -177,6 +173,7 @@ export const handleWebhook = async (
   let event;
 
   try {
+    // Pass raw body (Buffer) directly
     event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);
   } catch (err: any) {
     console.error("Webhook signature verification failed:", err.message);
@@ -190,13 +187,13 @@ export const handleWebhook = async (
     ) {
       await fulfillCheckout((event.data.object as any).id);
     }
-
     res.status(200).send();
   } catch (error) {
     console.error("Webhook processing error:", error);
     res.status(500).send("Webhook processing failed");
   }
 };
+
 
 async function fulfillCheckout(sessionId: string) {
   console.log("\n" + "=".repeat(60));
