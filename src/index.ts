@@ -2,7 +2,6 @@ import "dotenv/config";
 
 import express from "express";
 import cors from "cors";
-//import bodyParser from "body-parser";
 import { clerkMiddleware } from "@clerk/express";
 
 import clerkRouter from "./api/clerk";
@@ -18,25 +17,48 @@ import globalErrorHandlingMiddleware from "./api/middleware/global-error-handlin
 
 const app = express();
 
-// ⚠️ IMPORTANT: Webhooks need raw body, so add this BEFORE express.json()
-
+// ========================================
+// ⚠️ CRITICAL: WEBHOOK MUST BE FIRST
+// ========================================
+// Stripe webhook NEEDS raw body for signature verification
+// This route MUST come BEFORE any body parsing middleware
 app.post(
   "/api/payments/webhook",
   express.raw({ type: "application/json" }),
   handleWebhook
 );
 
+// ========================================
+// NOW add all other middleware
+// ========================================
 
-// Convert HTTP payloads into JS objects
-app.use(express.json());
+// CORS - Allow requests from frontend
 app.use(cors({
-  origin: process.env.FRONTEND_URL, // your frontend
+  origin: process.env.FRONTEND_URL,
   credentials: true,
 }));
 
+// JSON body parser for ALL routes EXCEPT webhook (already handled above)
+app.use((req, res, next) => {
+  if (req.path === '/api/payments/webhook') {
+    // Skip JSON parsing for webhook - already has raw body
+    return next();
+  }
+  express.json()(req, res, next);
+});
 
-app.use(clerkMiddleware());
+// Clerk authentication (skip for webhook)
+app.use((req, res, next) => {
+  if (req.path === '/api/payments/webhook') {
+    // Webhooks don't need Clerk auth
+    return next();
+  }
+  clerkMiddleware()(req, res, next);
+});
 
+// ========================================
+// API Routes
+// ========================================
 app.use("/api/clerk", clerkRouter);
 app.use("/api/hotels", hotelsRouter);
 app.use("/api/reviews", reviewRouter);
@@ -45,11 +67,28 @@ app.use("/api/bookings", bookingRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/admin", adminRouter);
 
+// Global error handler (must be last)
 app.use(globalErrorHandlingMiddleware);
 
-connectDB();
+// ========================================
+// Start Server
+// ========================================
+const startServer = async () => {
+  try {
+    await connectDB();
+    console.log("✅ Database connected");
+    
+    const PORT = process.env.PORT || 8000;
+    app.listen(PORT, () => {
+      console.log(`✅ Server listening on PORT: ${PORT}`);
+      console.log(`🔔 Webhook endpoint: http://localhost:${PORT}/api/payments/webhook`);
+      console.log(`🔐 Webhook secret configured: ${!!process.env.STRIPE_WEBHOOK_SECRET}`);
+      console.log(`📌 Make sure webhook uses RAW body parser!`);
+    });
+  } catch (error) {
+    console.error("❌ Failed to start server:", error);
+    process.exit(1);
+  }
+};
 
-const PORT = 8000;
-app.listen(PORT, () => {
-  console.log("Server is listening on PORT: ", PORT);
-});
+startServer();

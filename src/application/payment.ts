@@ -8,6 +8,7 @@ import ValidationError from "../domain/errors/validation-error";
 import UnauthorizedError from "../domain/errors/unauthorized-error";
 import { CreateCheckoutSessionDTO } from "../domain/dtos/booking";
 import { sendBookingConfirmationEmail } from "../infrastructure/email";
+import Stripe from "stripe";
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
@@ -158,62 +159,162 @@ export const handleWebhook = async (
   res: Response,
   next: NextFunction
 ) => {
+  const startTime = Date.now();
+  console.log("\n🔔 ========== WEBHOOK RECEIVED ==========");
+  console.log("⏰ Time:", new Date().toISOString());
+  
   const sig = req.headers["stripe-signature"];
   const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
-  if (!sig || !endpointSecret) {
-    return res.status(400).send("Webhook signature or secret missing");
+  // Log request details
+  console.log("📋 Request Details:");
+  console.log("  - Has Signature:", !!sig);
+  console.log("  - Has Secret:", !!endpointSecret);
+  console.log("  - Body Type:", typeof req.body);
+  console.log("  - Body is Buffer:", Buffer.isBuffer(req.body));
+  console.log("  - Content-Type:", req.headers["content-type"]);
+
+  // Validate prerequisites
+  if (!sig) {
+    console.error("❌ ERROR: Missing stripe-signature header");
+    return res.status(400).send("Webhook Error: Missing signature");
   }
 
-  let event;
+  if (!endpointSecret) {
+    console.error("❌ ERROR: STRIPE_WEBHOOK_SECRET not configured");
+    return res.status(500).send("Webhook Error: Server misconfiguration");
+  }
 
+  // Verify signature
+  let event: Stripe.Event;
   try {
+    console.log("🔐 Verifying webhook signature...");
+    
+    // CRITICAL: req.body MUST be raw Buffer for signature verification
+    if (!Buffer.isBuffer(req.body)) {
+      console.error("❌ Body is not a Buffer! Type:", typeof req.body);
+      return res.status(400).send("Webhook Error: Body must be raw buffer");
+    }
+    
+    console.log("  - Body is Buffer: ✅");
+    console.log("  - Buffer length:", req.body.length);
+    
     event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);
+    console.log("✅ Signature verified successfully");
   } catch (err: any) {
-    console.error("Webhook signature verification failed:", err.message);
+    console.error("❌ SIGNATURE VERIFICATION FAILED");
+    console.error("  - Error Type:", err.type);
+    console.error("  - Error Message:", err.message);
+    console.error("  - Hint: Make sure webhook route uses express.raw() middleware");
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
+  // Log event details
+  console.log("📦 Event Details:");
+  console.log("  - Event ID:", event.id);
+  console.log("  - Event Type:", event.type);
+  console.log("  - Created:", new Date(event.created * 1000).toISOString());
+
+  // Process specific event types
   try {
     if (
       event.type === "checkout.session.completed" ||
       event.type === "checkout.session.async_payment_succeeded"
     ) {
-      await fulfillCheckout((event.data.object as any).id);
+      const session = event.data.object as Stripe.Checkout.Session;
+      
+      console.log("💳 Payment Session:");
+      console.log("  - Session ID:", session.id);
+      console.log("  - Payment Status:", session.payment_status);
+      console.log("  - Customer Email:", session.customer_details?.email);
+      console.log("  - Booking ID:", session.metadata?.bookingId);
+      console.log("  - User ID:", session.metadata?.userId);
+
+      // Process in background, don't await
+      fulfillCheckout(session.id).catch((err) => {
+        console.error("⚠️ Background processing error:", err.message);
+      });
+      
+      console.log("✅ Webhook processing initiated");
+    } else {
+      console.log("ℹ️ Unhandled event type, skipping:", event.type);
     }
 
-    res.status(200).send();
-  } catch (error) {
-    console.error("Webhook processing error:", error);
-    res.status(500).send("Webhook processing failed");
+    // Always respond with 200 immediately
+    const duration = Date.now() - startTime;
+    console.log(`⚡ Response time: ${duration}ms`);
+    console.log("✅ Sending 200 OK to Stripe");
+    console.log("========================================\n");
+    
+    return res.status(200).json({ received: true });
+    
+  } catch (error: any) {
+    console.error("❌ WEBHOOK PROCESSING ERROR");
+    console.error("  - Error:", error.message);
+    console.error("  - Stack:", error.stack);
+    
+    // Still return 200 to prevent retries for application errors
+    return res.status(200).json({ 
+      received: true, 
+      error: "Processing failed but acknowledged" 
+    });
   }
 };
 
 async function fulfillCheckout(sessionId: string) {
+  const processStart = Date.now();
+  console.log("\n🔄 ========== FULFILLING CHECKOUT ==========");
+  
   try {
+    // Retrieve session
+    console.log("🔍 Retrieving session:", sessionId);
     const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId, {
       expand: ["line_items"],
     });
+    console.log("✅ Session retrieved");
 
-    const booking = await Booking.findById(checkoutSession.metadata?.bookingId).populate("hotelId");
-    if (!booking) {
-      throw new Error("Booking not found");
+    // Extract metadata
+    const bookingId = checkoutSession.metadata?.bookingId;
+    if (!bookingId) {
+      throw new Error("No bookingId in session metadata");
     }
 
-    // Idempotent: only update if still PENDING
+    // Find booking
+    console.log("🔍 Finding booking:", bookingId);
+    const booking = await Booking.findById(bookingId).populate("hotelId");
+    
+    if (!booking) {
+      throw new Error(`Booking not found: ${bookingId}`);
+    }
+    
+    console.log("✅ Booking found");
+    console.log("  - Current Status:", booking.paymentStatus);
+    console.log("  - Hotel:", (booking.hotelId as any)?.name);
+    console.log("  - Check-in:", booking.checkIn);
+    console.log("  - Check-out:", booking.checkOut);
+
+    // Check if already processed (idempotent)
     if (booking.paymentStatus !== "PENDING") {
-      console.log(`Booking ${booking._id} already processed`);
+      console.log(`ℹ️ Booking already processed (${booking.paymentStatus}), skipping`);
       return;
     }
 
+    // Update payment status
     if (checkoutSession.payment_status === "paid") {
-      await Booking.findByIdAndUpdate(booking._id, { paymentStatus: "PAID" });
-      console.log(`Booking ${booking._id} marked as PAID`);
+      console.log("💰 Payment confirmed, updating booking status...");
+      
+      await Booking.findByIdAndUpdate(booking._id, { 
+        paymentStatus: "PAID" 
+      });
+      
+      console.log("✅ Booking marked as PAID");
 
-      // Send confirmation email via webhook
+      // Send confirmation email
       try {
+        console.log("📧 Sending confirmation email...");
         const hotel = booking.hotelId as any;
-        await sendBookingConfirmationEmail({
+        
+        const emailData = {
           customerEmail: checkoutSession.customer_details?.email || "",
           customerName: checkoutSession.customer_details?.name || "Guest",
           hotelName: hotel.name,
@@ -224,15 +325,32 @@ async function fulfillCheckout(sessionId: string) {
           guests: booking.guest,
           totalAmount: booking.totalAmount,
           bookingId: booking._id.toString(),
-        });
-        console.log(`✅ Confirmation email sent for booking ${booking._id}`);
-      } catch (emailError) {
-        console.error("Failed to send confirmation email:", emailError);
-        // Don't fail the webhook if email fails
+        };
+
+        console.log("  - Recipient:", emailData.customerEmail);
+        
+        await sendBookingConfirmationEmail(emailData);
+        console.log("✅ Confirmation email sent successfully");
+        
+      } catch (emailError: any) {
+        console.error("⚠️ Email sending failed (non-critical)");
+        console.error("  - Error:", emailError.message);
+        // Don't throw - email failure shouldn't fail webhook
       }
+    } else {
+      console.log(`⚠️ Payment status is '${checkoutSession.payment_status}', not 'paid'`);
     }
-  } catch (error) {
-    console.error("Error fulfilling checkout:", error);
+
+    const duration = Date.now() - processStart;
+    console.log(`⚡ Fulfillment completed in ${duration}ms`);
+    console.log("==========================================\n");
+    
+  } catch (error: any) {
+    console.error("❌ FULFILLMENT ERROR");
+    console.error("  - Session ID:", sessionId);
+    console.error("  - Error:", error.message);
+    console.error("  - Stack:", error.stack);
+    console.log("==========================================\n");
     throw error;
   }
 }

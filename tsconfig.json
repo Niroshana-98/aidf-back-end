@@ -11,6 +11,6 @@
     "sourceMap": true,                    
     "lib": ["esnext"]
   },
-  "include": ["src/**/*"],                
+  "include": ["src/**/*", "src/test-webhook.ts"],                
   "exclude": ["node_modules"]            
 }
