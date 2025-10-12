@@ -177,9 +177,9 @@ export const sendBookingConfirmationEmail = async (
 
   try {
     await apiInstance.sendTransacEmail(sendSmtpEmail);
-    console.log(`✅ Confirmation email sent to ${customerEmail}`);
+    console.log(`Confirmation email sent to ${customerEmail}`);
   } catch (error) {
-    console.error("❌ Error sending email:", error);
+    console.error("Error sending email:", error);
     throw error;
   }
 };

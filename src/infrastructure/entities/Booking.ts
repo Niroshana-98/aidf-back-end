@@ -42,6 +42,15 @@ const bookingSchema = new mongoose.Schema({
   stripeSessionId: {
     type: String,
   },
+  customerPhone: {
+    type: String,
+  },
+  customerEmail: {
+    type: String,
+  },
+  customerName: {
+    type: String,
+  },
 },
 {
   timestamps: true,

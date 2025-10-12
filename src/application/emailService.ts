@@ -90,10 +90,10 @@ export async function sendBookingConfirmationEmail(
 
     // Send email via Brevo
     const response = await apiInstance.sendTransacEmail(sendSmtpEmail);
-    console.log(`✅ Email sent successfully to ${userEmail}`, response);
+    console.log(`Email sent successfully to ${userEmail}`, response);
     //return response;
   } catch (error: any) {
-    console.error("❌ Failed to send email:", error);
+    console.error("Failed to send email:", error);
     console.error("Error details:", error.response?.body || error.message);
     throw new Error(`Email sending failed: ${error.message}`);
   }

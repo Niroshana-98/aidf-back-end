@@ -99,7 +99,6 @@ const hotelSchema = new mongoose.Schema(
       lowercase: true,
       match: [/.+\@.+\..+/, "Please fill a valid email address"],
     },
-    // Optional: reviews if you plan to add later
     reviews: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -122,7 +121,7 @@ const hotelSchema = new mongoose.Schema(
       default: 5,
     },
   },
-  { timestamps: true } // adds createdAt, updatedAt
+  { timestamps: true } 
 );
 
 const Hotel = mongoose.model("Hotel", hotelSchema);

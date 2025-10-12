@@ -5,7 +5,6 @@ import isAdmin from "./middleware/authorization-middleware";
 
 const clerkRouter = express.Router();
 
-// Only admins can view all users
 clerkRouter.get("/users", isAuthenticated, isAdmin, getAllClerkUsers);
 
 export default clerkRouter;

@@ -27,8 +27,8 @@ const testWebhookSignature = async () => {
       secret,
     });
 
-    console.log("✅ Test payload created");
-    console.log("✅ Test signature generated");
+    console.log("Test payload created");
+    console.log("Test signature generated");
 
     // Try to construct event (this is what your webhook does)
     const event = stripe.webhooks.constructEvent(
@@ -37,14 +37,14 @@ const testWebhookSignature = async () => {
       secret
     );
 
-    console.log("✅ Event constructed successfully");
-    console.log("   Event type:", event.type);
-    console.log("   Event ID:", event.id);
-    console.log("\n✅ All webhook signature tests passed!");
+    console.log("Event constructed successfully");
+    console.log("Event type:", event.type);
+    console.log("Event ID:", event.id);
+    console.log("All webhook signature tests passed!");
   } catch (error: any) {
-    console.error("❌ Webhook signature test failed:");
-    console.error("   Error:", error.message);
-    console.error("\n⚠️ This is the same error your webhook will encounter!");
+    console.error("Webhook signature test failed:");
+    console.error("Error:", error.message);
+    console.error("This is the same error your webhook will encounter!");
   }
 };
 
