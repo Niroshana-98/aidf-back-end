@@ -173,6 +173,8 @@ export const handleWebhook = async (
   console.log("  - Body Type:", typeof req.body);
   console.log("  - Body is Buffer:", Buffer.isBuffer(req.body));
   console.log("  - Content-Type:", req.headers["content-type"]);
+  console.log("  - User-Agent:", req.headers["user-agent"]);
+  console.log("  - Host:", req.headers["host"]);
 
   // Validate prerequisites
   if (!sig) {
@@ -198,14 +200,22 @@ export const handleWebhook = async (
     
     console.log("  - Body is Buffer: ✅");
     console.log("  - Buffer length:", req.body.length);
+    console.log("  - Signature header:", sig);
+    console.log("  - Secret starts with:", endpointSecret.substring(0, 10) + "...");
     
-    event = stripe.webhooks.constructEvent(req.body, sig, endpointSecret);
+    // For Render hosting: use the raw buffer directly
+    event = stripe.webhooks.constructEvent(
+      req.body,
+      sig,
+      endpointSecret
+    );
     console.log("✅ Signature verified successfully");
   } catch (err: any) {
     console.error("❌ SIGNATURE VERIFICATION FAILED");
     console.error("  - Error Type:", err.type);
     console.error("  - Error Message:", err.message);
-    console.error("  - Hint: Make sure webhook route uses express.raw() middleware");
+    console.error("  - Hint: Make sure you're using the correct webhook secret for this environment");
+    console.error("  - Render hosting: Use the webhook secret from Stripe dashboard endpoint");
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
