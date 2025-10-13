@@ -10,17 +10,22 @@ const reviewSchema = new mongoose.Schema({
   comment: {
     type: String,
     required: true,
+    minlength: 10,
   },
   userId: {
-    type: String, //! clerk userIds are passed
+    type: String,
     required: true,
   },
-  // hotelId: {
-  //   type: mongoose.Schema.Types.ObjectId,
-  //   ref: "Hotel",
-  //   required: true,
-  // },
-});
+  hotelId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Hotel",
+    required: true,
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now,
+  },
+}, { timestamps: true });
 
 const Review = mongoose.model("Review", reviewSchema);
 

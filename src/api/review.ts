@@ -1,10 +1,15 @@
 import express from "express";
-import { createReview, getReviewsForHotel } from "../application/review";
+import { 
+  createReview, 
+  getReviewsForHotel,
+  getAverageRatingForHotel 
+} from "../application/review";
 import isAuthenticated from "./middleware/authentication-middleware";
 
 const reviewRouter = express.Router();
 
 reviewRouter.route("/").post(isAuthenticated, createReview);
-reviewRouter.route("/hotel/:hotelId").get(isAuthenticated, getReviewsForHotel); //! /api/reviews/hotel/:hotelId
+reviewRouter.route("/hotel/:hotelId").get(isAuthenticated, getReviewsForHotel);
+reviewRouter.route("/hotel/:hotelId/rating").get(getAverageRatingForHotel);
 
 export default reviewRouter;

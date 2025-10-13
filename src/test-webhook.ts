@@ -1,4 +1,3 @@
-// test-webhook-signature.ts
 import "dotenv/config";
 import { stripe } from "./infrastructure/stripe";
 

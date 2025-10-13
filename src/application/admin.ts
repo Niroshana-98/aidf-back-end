@@ -17,7 +17,6 @@ async function checkAdminRole(userId: string): Promise<boolean> {
   }
 }
 
-// Get admin statistics
 export const getAdminStats = async (
   req: Request,
   res: Response,
@@ -109,7 +108,6 @@ export const getAllBookings = async (
       throw new UnauthorizedError("Unauthorized");
     }
 
-    // Check if user is admin
     const isAdmin = await checkAdminRole(userId);
     if (!isAdmin) {
       throw new UnauthorizedError("Access denied. Admin privileges required.");

@@ -15,7 +15,11 @@ export const getAllHotels = async (
   next: NextFunction
 ) => {
   try {
-    const hotels = await Hotel.find();
+    // Populate reviews with their rating data
+    const hotels = await Hotel.find().populate({
+      path: "reviews",
+      select: "rating comment userId createdAt"
+    });
     res.status(200).json(hotels);
     return;
   } catch (error) {
@@ -59,6 +63,15 @@ export const getAllHotelsBySearchQuery = async (
           score: { $meta: "vectorSearchScore" },
         },
       },
+      {
+        // Populate reviews in aggregation pipeline
+        $lookup: {
+          from: "reviews",
+          localField: "reviews",
+          foreignField: "_id",
+          as: "reviews"
+        }
+      }
     ]);
 
     res.status(200).json(hotels);
@@ -109,7 +122,11 @@ export const getHotelById = async (
 ) => {
   try {
     const _id = req.params._id;
-    const hotel = await Hotel.findById(_id);
+    // Populate reviews when fetching single hotel
+    const hotel = await Hotel.findById(_id).populate({
+      path: "reviews",
+      select: "rating comment userId createdAt"
+    });
     if (!hotel) {
       throw new NotFoundError("Hotel not found");
     }

@@ -7,7 +7,7 @@ export const getAllClerkUsers = async (
   next: NextFunction
 ) => {
   try {
-    const users = await fetchAllClerkUsers(100);
+    const users = await fetchAllClerkUsers();
     res.status(200).json(users);
   } catch (error) {
     next(error);

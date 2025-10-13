@@ -51,7 +51,7 @@ export const createCheckoutSession = async (
 
     await Booking.findByIdAndUpdate(bookingId, { stripeSessionId: session.id });
 
-    console.log(`✅ Checkout session created for booking ${bookingId}`);
+    console.log(`Checkout session created for booking ${bookingId}`);
 
     res.status(200).json({ clientSecret: session.client_secret });
   } catch (error) {

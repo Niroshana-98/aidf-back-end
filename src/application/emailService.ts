@@ -83,7 +83,7 @@ export async function sendBookingConfirmationEmail(
   };
 
   try {
-    // Check if API key is configured
+    // Check if API key
     if (!process.env.BREVO_API_KEY) {
       throw new Error("BREVO_API_KEY is not configured");
     }
