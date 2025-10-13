@@ -17,17 +17,12 @@ The backend is built with the following technologies:
 - **Stripe** - Payment processing and subscription management
 - **Dotenv** - Environment variable management
 - **CORS** - Cross-Origin Resource Sharing for frontend-backend communication
-- **Bcryptjs** - Password hashing and encryption
 
 ## Environment Variables
 
 Create a `.env` file in the project root directory with the following environment variables:
 
 ```
-# Server Configuration
-PORT=5000
-NODE_ENV=development
-
 # Database
 MONGODB_URL=mongodb+srv://username:password@cluster.mongodb.net/booking_db
 
@@ -53,8 +48,6 @@ BREVO_API_KEY=xkeysib_your_brevo_api_key
 
 ### Variable Descriptions
 
-- **PORT** - Server port number (default: 5000)
-- **NODE_ENV** - Environment mode (development/production)
 - **MONGODB_URL** - MongoDB connection string (local or MongoDB Atlas cloud database URL)
 - **CLERK_PUBLISHABLE_KEY** - Public key for Clerk authentication
 - **CLERK_SECRET_KEY** - Secret key for Clerk authentication (keep secure, never expose)
@@ -81,7 +74,7 @@ Ensure you have the following installed on your system:
 ### Step 1: Clone the Repository
 
 ```bash
-git clone <your-repository-url>
+git clone <this-repository-url>
 cd <your-backend-project-directory>
 ```
 
@@ -187,75 +180,6 @@ stripe listen --forward-to localhost:5000/api/webhooks/stripe
 
 Copy the signing secret and add it to `STRIPE_WEBHOOK_SECRET` in your `.env` file.
 
-### Step 9: Test API Endpoints
-
-Use Postman or any API client to test your endpoints:
-
-```
-POST http://localhost:5000/api/auth/register
-POST http://localhost:5000/api/auth/login
-GET http://localhost:5000/api/bookings
-POST http://localhost:5000/api/bookings
-GET http://localhost:5000/api/search?query=your_search_query
-```
-
-## Project Structure
-
-```
-backend-root/
-├── src/
-│   ├── controllers/         # Request handlers and business logic
-│   ├── models/              # MongoDB schemas and models
-│   ├── routes/              # API route definitions
-│   ├── middleware/          # Custom middleware (auth, validation, etc.)
-│   ├── utils/               # Utility functions and helpers
-│   ├── config/              # Configuration files
-│   ├── services/            # Business services (Stripe, Clerk, etc.)
-│   ├── validators/          # Input validation schemas
-│   └── app.js               # Express app configuration
-├── public/                  # Static files
-├── .env                     # Environment variables (create this file)
-├── .env.example             # Example environment variables
-├── server.js                # Application entry point
-├── package.json             # Project dependencies and scripts
-└── README.md                # This file
-```
-
-## API Endpoints Overview
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - User login
-- `POST /api/auth/logout` - User logout
-- `GET /api/auth/profile` - Get user profile
-
-### Bookings
-- `GET /api/bookings` - Get all bookings for user
-- `GET /api/bookings/:id` - Get booking details
-- `POST /api/bookings` - Create new booking
-- `PUT /api/bookings/:id` - Update booking
-- `DELETE /api/bookings/:id` - Cancel booking
-
-### Search
-- `GET /api/search` - AI-powered search with filters
-- `GET /api/search/categories` - Get available categories
-- `GET /api/search/suggestions` - Get search suggestions
-
-### Payments
-- `POST /api/payments/create-intent` - Create Stripe payment intent
-- `POST /api/payments/confirm` - Confirm payment
-- `GET /api/payments/history` - Get payment history
-
-### Webhooks
-- `POST /api/webhooks/stripe` - Stripe webhook handler
-
-## Available Scripts
-
-- `npm start` - Start production server
-- `npm run dev` - Start development server with nodemon
-- `npm run test` - Run test suite
-- `npm run lint` - Run ESLint code linting
-- `npm run seed` - Seed database with sample data (if configured)
 
 ## Key Features
 
@@ -290,76 +214,6 @@ backend-root/
 - [JWT.io](https://jwt.io/)
 - [Node.js Best Practices](https://nodejs.org/en/docs/guides/)
 
-## Troubleshooting
-
-### MongoDB Connection Issues
-- Ensure MongoDB is running locally or check your MongoDB Atlas connection string
-- Verify username and password in connection string
-- Check firewall settings for MongoDB port (27017)
-
-### Stripe Integration Issues
-- Verify API keys are correct and not expired
-- Check webhook signing secret configuration
-- Ensure webhook endpoint is publicly accessible for production
-
-### CORS Errors
-- Update `FRONTEND_URL` in `.env` to match your frontend URL
-- Configure CORS middleware with correct origin
-
-### Environment Variables Not Loading
-- Ensure `.env` file is in the root directory
-- Restart the development server after updating `.env`
-- Check for typos in variable names
-
-## Deployment
-
-### Deploy to Heroku
-
-```bash
-heroku create your-app-name
-git push heroku main
-heroku config:set NODE_ENV=production
-heroku config:set MONGODB_URI=your_production_mongodb_uri
-# Set other production environment variables
-```
-
-### Deploy to Vercel/Netlify
-
-Use their respective CLI tools or connect your GitHub repository directly for automatic deployments.
-
-## Testing
-
-Run the test suite:
-
-```bash
-npm test
-```
-
-## Contributing
-
-1. Create a new branch for your feature
-2. Make your changes
-3. Commit with clear messages
-4. Push to your branch
-5. Create a pull request
-
-## Support & Troubleshooting
-
-For issues or questions:
-- Check the Useful Resources section
-- Review error logs in the console
-- Verify all environment variables are correctly configured
-- Ensure all external services (MongoDB, Stripe, Clerk) are properly set up
-
-## License
-
-[Add your license information here]
-
-## Author
-
-[Your Name or Team Name]
-
----
-
 Happy coding! 🚀
+
 
